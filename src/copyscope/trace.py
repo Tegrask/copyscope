@@ -1,0 +1,212 @@
+"""Context-local routing with process-wide, reference-counted hooks."""
+
+from __future__ import annotations
+
+import operator
+import sys
+import weakref
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from functools import wraps
+from threading import RLock
+from types import FrameType
+from typing import Any, TypeVar
+
+import numpy as np
+
+from .model import Event, ObjectInfo, measure
+
+T = TypeVar("T")
+_active: ContextVar[tuple[Report, ...]] = ContextVar("reports", default=())
+_busy = ContextVar("observing", default=False)
+_lock = RLock()
+_users = 0
+_hooks: list[tuple[Any, str, Any, Any]] = []
+_functions = [
+    (getattr(np, n), "numpy." + n) for n in ("array", "asarray", "copy", "reshape", "transpose")
+]
+_functions.extend(
+    [(operator.getitem, "numpy.getitem"), (np.add, "computation"), (np.multiply, "computation")]
+)
+
+
+def identify(fn: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> tuple[str, Any]:
+    first = args[0] if args else kwargs.get("a", kwargs.get("object", kwargs.get("data")))
+    for _, _, original, wrapped in _hooks.copy():
+        if fn is wrapped:
+            fn = original
+            break
+    for known, name in _functions:
+        if known is fn:
+            return name, first
+    for name in ("astype", "reshape", "transpose", "__getitem__", "copy"):
+        if fn is getattr(np.ndarray, name):
+            return "numpy." + name, first
+    obj = getattr(fn, "__self__", None)
+    name = getattr(fn, "__name__", None)
+    if type(obj) in (np.ndarray, np.memmap) and name in (
+        "astype",
+        "reshape",
+        "transpose",
+        "__getitem__",
+        "copy",
+    ):
+        return "numpy." + name, obj
+    return "unknown", first
+
+
+class Report:
+    def __init__(self) -> None:
+        self.events: list[Event] = []
+        self._live: dict[int, tuple[weakref.ReferenceType[Any], str, int | None]] = {}
+        self._serial = 0
+        self._open = True
+
+    @property
+    def copied_bytes(self) -> int:
+        return sum(e.copied_bytes or 0 for e in self.events)
+
+    @property
+    def cast_bytes(self) -> int:
+        return sum(e.copied_bytes or 0 for e in self.events if e.cast)
+
+    @property
+    def transfer_bytes(self) -> int:
+        return sum(e.copied_bytes or 0 for e in self.events if e.operation == "transfer")
+
+    @property
+    def gaps(self) -> int:
+        return sum(e.operation == "unknown" for e in self.events)
+
+    def _identity(self, obj: Any, producer: int | None = None) -> tuple[str, int | None]:
+        key = id(obj)
+        entry = self._live.get(key)
+        if entry and entry[0]() is obj:
+            ref, label, previous = entry
+            if producer:
+                self._live[key] = (ref, label, producer)
+            return label, previous
+        self._serial += 1
+        label = f"o{self._serial}"
+        live = self._live
+
+        def drop(ref: weakref.ReferenceType[Any]) -> None:
+            if key in live and live[key][0] is ref:
+                live.pop(key)
+
+        try:
+            live[key] = (weakref.ref(obj, drop), label, producer)
+        except TypeError:
+            pass
+        return label, None
+
+    def _append(
+        self,
+        fn: Any,
+        args: tuple[Any, ...],
+        kwargs: dict[str, Any],
+        result: Any,
+        frame: FrameType,
+    ) -> None:
+        try:
+            api, left = identify(fn, args, kwargs)
+            a, b, storage, op, size, cast, reason, advice = measure(api, left, result)
+        except Exception:  # noqa: BLE001 - observation cannot replace a successful result
+            api, left = "unknown", None
+            a, b, storage, op, size, cast, reason, advice = measure(api, None, None)
+        number = len(self.events) + 1
+        source, parent = self._identity(left)
+        target, _ = self._identity(result, number)
+        file = frame.f_code.co_filename.replace("\\", "/").rsplit("/", 1)[-1]
+        file = "".join(c for c in file if c.isprintable())[:160]
+        self.events.append(
+            Event(
+                number,
+                api,
+                op,
+                storage,
+                ObjectInfo.describe(source, a),
+                ObjectInfo.describe(target, b),
+                file,
+                frame.f_lineno,
+                size,
+                cast,
+                reason,
+                parent,
+                advice,
+            )
+        )
+
+    def call(self, fn: Callable[..., T], /, *args: Any, **kwargs: Any) -> T:
+        if not self._open or self not in _active.get():
+            raise RuntimeError("Report.call requires an active trace")
+        return _invoke(fn, args, kwargs, sys._getframe(1))
+
+
+def _invoke(
+    fn: Callable[..., T], args: tuple[Any, ...], kwargs: dict[str, Any], frame: FrameType
+) -> T:
+    token = _busy.set(True)
+    try:
+        result = fn(*args, **kwargs)
+        for report in _active.get():
+            if report._open:
+                report._append(fn, args, kwargs, result, frame)
+        return result
+    finally:
+        _busy.reset(token)
+
+
+def _patch(owner: Any, name: str) -> None:
+    fn = getattr(owner, name)
+
+    @wraps(fn)
+    def observed(*args: Any, **kwargs: Any) -> Any:
+        if not _active.get() or _busy.get():
+            return fn(*args, **kwargs)
+        frame = sys._getframe(1)
+        if frame.f_globals.get("__name__", "").partition(".")[0] in (
+            "numpy",
+            "torch",
+            "pyarrow",
+            "pandas",
+        ):
+            return fn(*args, **kwargs)
+        return _invoke(fn, args, kwargs, frame)
+
+    _hooks.append((owner, name, fn, observed))
+    setattr(owner, name, observed)
+
+
+def _restore() -> None:
+    while _hooks:
+        owner, name, fn, wrapped = _hooks.pop()
+        if getattr(owner, name, None) is wrapped:
+            setattr(owner, name, fn)
+
+
+@contextmanager
+def trace() -> Iterator[Report]:
+    global _users
+    report = Report()
+    with _lock:
+        if not _users:
+            try:
+                for name in ("array", "asarray", "copy", "reshape", "transpose"):
+                    _patch(np, name)
+            except BaseException:
+                _restore()
+                raise
+        _users += 1
+    token = _active.set((*_active.get(), report))
+    try:
+        yield report
+    finally:
+        report._open = False
+        report._live.clear()
+        _active.reset(token)
+        with _lock:
+            _users -= 1
+            if not _users:
+                _restore()

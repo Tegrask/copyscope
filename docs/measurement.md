@@ -11,3 +11,28 @@ The fast path checks dense intervals including reversed and broadcast strides.
 Small irregular cases use exact byte sets. Large NumPy cases use
 [np.shares_memory](https://numpy.org/doc/stable/reference/generated/numpy.shares_memory.html)
 with a 512-step work budget. Metadata never includes pointer values.
+
+## NumPy tracing
+
+Use `with copyscope.trace() as report:` around the code. Automatic calls are
+np.array, asarray, copy, reshape and transpose looked up during tracing.
+For native methods use `report.call(x.astype, "float32")` or
+`report.call(operator.getitem, x, index)`. Basic indexing can share storage.
+Advanced indexing can gather into separate storage. Explicit np.add and
+np.multiply are computations. Other arithmetic and source creation such as
+arange are outside the hooks. Only ordinary arrays and memmaps are supported.
+
+Report.events contains frozen records in completion order. Identity and parent
+links require the same live object, verified with a weak reference. Shape and
+strides are in elements and bytes respectively. Offsets are bytes from the
+reachable array root. Known conversions require storage evidence. Unknown
+events have no invented estimate. Totals sum confirmed logical destination
+bytes once, including transfers. Cast and transfer totals can overlap.
+These numbers do not measure peak RAM, physical traffic or possible savings.
+
+Hooks temporarily replace module attributes. Earlier aliases, native syntax,
+subprocesses and new threads without an active context escape observation.
+Async tasks inherit the active context. Nested traces each see a call once.
+A call inside another measured conversion belongs to the outer operation.
+Code checking function identity, custom array dispatch, compiled graphs,
+concurrent module patching and concurrent mutation are unsupported.
