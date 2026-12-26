@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import operator
 import sys
 import weakref
@@ -11,12 +12,14 @@ from contextvars import ContextVar
 from functools import wraps
 from importlib.abc import Loader
 from importlib.machinery import PathFinder
+from pathlib import Path
 from threading import RLock
 from types import FrameType
 from typing import Any, TypeVar
 
 import numpy as np
 
+from . import render
 from .model import Event, ObjectInfo, measure
 
 T = TypeVar("T")
@@ -161,6 +164,18 @@ class Report:
                 advice,
             )
         )
+
+    def show(self) -> None:
+        render.show(self)
+
+    def to_dict(self) -> dict[str, Any]:
+        return render.summarize(self)
+
+    def write_json(self, path: str | Path) -> None:
+        Path(path).write_text(json.dumps(self.to_dict(), indent=2), encoding="utf-8")
+
+    def write_html(self, path: str | Path) -> None:
+        Path(path).write_text(render.html(self), encoding="utf-8")
 
     def call(self, fn: Callable[..., T], /, *args: Any, **kwargs: Any) -> T:
         if not self._open or self not in _active.get():

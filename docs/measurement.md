@@ -44,3 +44,13 @@ A nonnegative integer sets the inclusive limit. None disables it.
 BudgetExceeded follows a successful block only. Strict mode on budget or trace
 raises CoverageError for zero events or unknown operations before checking
 the limit. Invisible calls cannot be detected by strict mode.
+
+## Reports
+
+report.show() writes the ten largest events and totals to stderr.
+report.to_dict(), report.write_json(path) and report.write_html(path) expose
+the whole stream. [Schema v1](report.schema.json) distinguishes empty,
+incomplete and observed sessions. Empty totals are bookkeeping only.
+The offline HTML file uses embedded data, no remote resources and text nodes.
+Select a source link to clear filters and jump to the producing event.
+Reports include basenames and line numbers. Review filenames before sharing.

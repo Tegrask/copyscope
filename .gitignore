@@ -229,4 +229,4 @@ __marimo__/
 .coverage*
 acceptance-output/
 report.json
-report.html
+/report.html
