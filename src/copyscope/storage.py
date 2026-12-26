@@ -73,6 +73,10 @@ def inspect_layout(x: Any) -> Layout | None:
             span.start - numpy_span(root).start,
             not x.flags.writeable,
         )
+    if type(x).__module__.partition(".")[0] == "pyarrow":
+        from .arrow_adapter import inspect_arrow
+
+        return inspect_arrow(x)
     if type(x).__module__.partition(".")[0] == "pandas":
         from .pandas_adapter import inspect_pandas
 

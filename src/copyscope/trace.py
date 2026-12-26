@@ -55,6 +55,10 @@ def identify(fn: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> tuple[st
         return "numpy." + name, obj
     if type(obj).__module__.partition(".")[0] == "pandas" and name == "to_numpy":
         return "pandas.to_numpy", obj
+    if type(obj).__module__.partition(".")[0] == "pyarrow" and name == "to_numpy":
+        return "pyarrow.to_numpy", obj
+    if "pyarrow" in sys.modules and fn is getattr(sys.modules["pyarrow"], "array", None):
+        return "pyarrow.array", first
     return "unknown", first
 
 
