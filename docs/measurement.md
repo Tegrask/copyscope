@@ -36,3 +36,11 @@ Async tasks inherit the active context. Nested traces each see a call once.
 A call inside another measured conversion belongs to the outer operation.
 Code checking function identity, custom array dispatch, compiled graphs,
 concurrent module patching and concurrent mutation are unsupported.
+
+## Enforcing budgets
+
+`with cs.budget(max_copied_bytes=4096, strict=True) as report:` accepts equality.
+A nonnegative integer sets the inclusive limit. None disables it.
+BudgetExceeded follows a successful block only. Strict mode on budget or trace
+raises CoverageError for zero events or unknown operations before checking
+the limit. Invisible calls cannot be detected by strict mode.

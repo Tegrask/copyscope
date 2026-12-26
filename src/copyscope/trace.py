@@ -44,7 +44,7 @@ def identify(fn: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> tuple[st
         if fn is getattr(np.ndarray, name):
             return "numpy." + name, first
     obj = getattr(fn, "__self__", None)
-    name = getattr(fn, "__name__", None)
+    name = getattr(fn, "__name__", "")
     if type(obj) in (np.ndarray, np.memmap) and name in (
         "astype",
         "reshape",
@@ -186,8 +186,12 @@ def _restore() -> None:
             setattr(owner, name, fn)
 
 
+class CoverageError(RuntimeError):
+    """No events or incomplete evidence in strict mode."""
+
+
 @contextmanager
-def trace() -> Iterator[Report]:
+def trace(*, strict: bool = False) -> Iterator[Report]:
     global _users
     report = Report()
     with _lock:
@@ -202,6 +206,8 @@ def trace() -> Iterator[Report]:
     token = _active.set((*_active.get(), report))
     try:
         yield report
+        if strict and (not report.events or report.gaps):
+            raise CoverageError("No observed operations or incomplete evidence")
     finally:
         report._open = False
         report._live.clear()
