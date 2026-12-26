@@ -1,0 +1,15 @@
+.venv*/
+.lab/
+dist/
+build/
+*.egg-info/
+__pycache__/
+*.py[cod]
+.coverage*
+.pytest_cache/
+.hypothesis/
+.ruff_cache/
+.mypy_cache/
+acceptance-output/
+report.json
+report.html
