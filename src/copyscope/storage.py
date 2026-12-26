@@ -73,6 +73,10 @@ def inspect_layout(x: Any) -> Layout | None:
             span.start - numpy_span(root).start,
             not x.flags.writeable,
         )
+    if type(x).__module__.partition(".")[0] == "torch":
+        from .torch_adapter import inspect_tensor
+
+        return inspect_tensor(x)
     if type(x).__module__.partition(".")[0] == "pyarrow":
         from .arrow_adapter import inspect_arrow
 

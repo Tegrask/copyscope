@@ -94,4 +94,15 @@ def measure(
         and a.spans[0].strides == b.spans[0].strides
     ):
         advice = "For read-only use without a snapshot or layout requirement, try np.asarray(x) instead of an explicit copy. Later writes alias. Check values and strides."
+    if (
+        op == "copy"
+        and api == "torch.tensor"
+        and a
+        and b
+        and a.framework == "numpy"
+        and not a.readonly
+        and not b.grad
+        and left.flags.c_contiguous
+    ):
+        advice = "For writable CPU input without gradients or snapshot requirements, try torch.from_numpy(x) instead of torch.tensor(x). Mutations propagate both ways."
     return a, b, storage, op, size, cast, reason, advice

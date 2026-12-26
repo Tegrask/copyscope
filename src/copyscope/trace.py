@@ -9,6 +9,8 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from functools import wraps
+from importlib.abc import Loader
+from importlib.machinery import PathFinder
 from threading import RLock
 from types import FrameType
 from typing import Any, TypeVar
@@ -33,7 +35,9 @@ _functions.extend(
 
 def identify(fn: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> tuple[str, Any]:
     first = args[0] if args else kwargs.get("a", kwargs.get("object", kwargs.get("data")))
-    for _, _, original, wrapped in _hooks.copy():
+    for owner, attr, original, wrapped in _hooks.copy():
+        if owner is sys.modules.get("torch") and (fn is wrapped or fn is original):
+            return "torch." + attr, first
         if fn is wrapped:
             fn = original
             break
@@ -59,6 +63,16 @@ def identify(fn: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> tuple[st
         return "pyarrow.to_numpy", obj
     if "pyarrow" in sys.modules and fn is getattr(sys.modules["pyarrow"], "array", None):
         return "pyarrow.array", first
+    if type(obj).__module__.partition(".")[0] == "torch" and name in (
+        "clone",
+        "detach",
+        "to",
+        "cpu",
+        "cuda",
+        "numpy",
+        "contiguous",
+    ):
+        return "torch." + name, obj
     return "unknown", first
 
 
@@ -126,6 +140,10 @@ class Report:
         target, _ = self._identity(result, number)
         file = frame.f_code.co_filename.replace("\\", "/").rsplit("/", 1)[-1]
         file = "".join(c for c in file if c.isprintable())[:160]
+        if parent and op == "transfer":
+            previous = self.events[parent - 1]
+            if previous.operation == "transfer" and b and previous.source.device == b.device:
+                advice = "Possible round trip. Keep data on the destination only if intervening work and mutations allow it."
         self.events.append(
             Event(
                 number,
@@ -185,7 +203,51 @@ def _patch(owner: Any, name: str) -> None:
     setattr(owner, name, observed)
 
 
+def _attach_torch(module: Any) -> None:
+    if (
+        module
+        and hasattr(module, "from_numpy")
+        and not any(owner is module for owner, *_ in _hooks)
+    ):
+        for attr in ("from_numpy", "as_tensor", "tensor"):
+            _patch(module, attr)
+
+
+class _TorchLoader(Loader):
+    def __init__(self, loader: Any):
+        self.loader = loader
+
+    def create_module(self, spec: Any) -> Any:
+        return self.loader.create_module(spec)
+
+    def exec_module(self, module: Any) -> None:
+        token = _busy.set(True)
+        try:
+            self.loader.exec_module(module)
+            with _lock:
+                if _users:
+                    _attach_torch(module)
+        finally:
+            _busy.reset(token)
+            module.__loader__ = module.__spec__.loader = self.loader
+
+
+class _TorchFinder:
+    def find_spec(self, fullname: str, path: Any = None, target: Any = None) -> Any:
+        if fullname != "torch":
+            return None
+        spec = PathFinder.find_spec(fullname, path, target)
+        if spec and spec.loader:
+            spec.loader = _TorchLoader(spec.loader)
+        return spec
+
+
+_finder = _TorchFinder()
+
+
 def _restore() -> None:
+    if _finder in sys.meta_path:
+        sys.meta_path.remove(_finder)
     while _hooks:
         owner, name, fn, wrapped = _hooks.pop()
         if getattr(owner, name, None) is wrapped:
@@ -205,6 +267,8 @@ def trace(*, strict: bool = False) -> Iterator[Report]:
             try:
                 for name in ("array", "asarray", "copy", "reshape", "transpose"):
                     _patch(np, name)
+                _attach_torch(sys.modules.get("torch"))
+                sys.meta_path.insert(sys.meta_path.index(PathFinder), _finder)
             except BaseException:
                 _restore()
                 raise
