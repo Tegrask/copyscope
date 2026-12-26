@@ -53,6 +53,8 @@ def identify(fn: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> tuple[st
         "copy",
     ):
         return "numpy." + name, obj
+    if type(obj).__module__.partition(".")[0] == "pandas" and name == "to_numpy":
+        return "pandas.to_numpy", obj
     return "unknown", first
 
 
