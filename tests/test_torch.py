@@ -97,3 +97,9 @@ def test_transfer():
     assert r.transfer_bytes == r.copied_bytes == 16384 and r.cast_bytes == 8192
     assert r.events[3].parent == 3 and "round trip" in r.events[3].advice
     assert r.events[0].storage == "separate"
+
+
+def test_unsupported():
+    assert cs.overlap(torch.empty(1, device="meta"), np.arange(4)) == "unknown"
+    data = np.arange(32768, dtype=np.float32)
+    assert cs.overlap(torch.from_numpy(data[::2]), data[1::2]) == "unknown"

@@ -111,3 +111,12 @@ def test_errors(tmp_path):
     assert invoke("run", "--html", tmp_path, p).returncode == 2
     assert invoke("demo").returncode == 0
     assert invoke("--help").returncode == 0
+
+
+def test_doctor_and_conflicts(tmp_path):
+    d = invoke("doctor")
+    assert d.returncode == 0 and "numpy" in d.stdout and "OK" in d.stdout
+    script = tmp_path / "protected.py"
+    script.write_text("pass")
+    assert invoke("run", "--json", script, script).returncode == 2
+    assert script.read_text() == "pass"

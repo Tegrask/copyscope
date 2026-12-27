@@ -39,3 +39,10 @@ def test_mixed_nullable():
     assert r.events[0].operation == "cast"
     assert r.events[1].storage == "separate"
     assert r.copied_bytes == a.nbytes + b.nbytes + c.nbytes
+
+
+def test_unsupported():
+    assert cs.overlap(pd.Index([1, 2]), np.arange(2)) == "unknown"
+    assert cs.overlap(pd.Series(["a", "b"], dtype="string"), np.arange(2)) == "unknown"
+    many = pd.DataFrame({i: pd.Series([1], dtype="Int64") for i in range(65)})
+    assert cs.overlap(many, np.arange(2)) == "unknown"

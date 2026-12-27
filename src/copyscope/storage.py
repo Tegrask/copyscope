@@ -63,6 +63,8 @@ def inspect_layout(x: Any) -> Layout | None:
             root = root.base
         span = numpy_span(x)
         dtype = "structured" if x.dtype.fields else x.dtype.name
+        if not x.dtype.isnative and not x.dtype.fields:
+            dtype = x.dtype.byteorder + dtype
         return Layout(
             "numpy",
             dtype,
@@ -70,7 +72,7 @@ def inspect_layout(x: Any) -> Layout | None:
             "cpu",
             (span,),
             x.nbytes,
-            span.start - numpy_span(root).start,
+            0 if x is root else span.start - root.__array_interface__["data"][0],
             not x.flags.writeable,
         )
     if type(x).__module__.partition(".")[0] == "torch":
@@ -93,6 +95,16 @@ def compare(a: Span, b: Span, left: Any, right: Any) -> str:
         return "separate"
     if a == b:
         return "shared"
+    if (
+        len(a.shape) == len(b.shape) == 1
+        and a.strides == (a.width,)
+        and b.strides == (b.width,)
+    ):
+        if (
+            a.start + a.width * a.shape[0] <= b.start
+            or b.start + b.width * b.shape[0] <= a.start
+        ):
+            return "separate"
     lo, hi, dense = a.bounds()
     low, high, full = b.bounds()
     if hi <= low or high <= lo:

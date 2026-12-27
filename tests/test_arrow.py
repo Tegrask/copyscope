@@ -36,3 +36,10 @@ def test_bitmap_chunks():
     assert r.copied_bytes == y.nbytes + z.nbytes
     assert cs.overlap(x, chunks) == "partial"
     assert cs.overlap(x, pa.array(["a"])) == "unknown"
+
+
+def test_unsupported():
+    a = np.arange(5)
+    assert cs.overlap(pa.scalar(1), a) == "unknown"
+    assert cs.overlap(pa.chunked_array([pa.array(a)] * 65), a) == "unknown"
+    assert cs.overlap(pa.chunked_array([], type=pa.int64()), a) == "unknown"

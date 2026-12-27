@@ -54,3 +54,7 @@ incomplete and observed sessions. Empty totals are bookkeeping only.
 The offline HTML file uses embedded data, no remote resources and text nodes.
 Select a source link to clear filters and jump to the producing event.
 Reports include basenames and line numbers. Review filenames before sharing.
+
+Non-native numeric byte order is retained in dtype labels. Structured field
+names are suppressed. Structured-to-structured field changes are outside the
+dtype breakdown. For empty results there are no addressed bytes to compare.

@@ -38,15 +38,16 @@ _functions.extend(
 
 def identify(fn: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> tuple[str, Any]:
     first = args[0] if args else kwargs.get("a", kwargs.get("object", kwargs.get("data")))
+    for known, kind in _functions:
+        if known is fn:
+            return kind, first
     for owner, attr, original, wrapped in _hooks.copy():
         if owner is sys.modules.get("torch") and (fn is wrapped or fn is original):
             return "torch." + attr, first
         if fn is wrapped:
-            fn = original
+            if owner is np:
+                return "numpy." + attr, first
             break
-    for known, name in _functions:
-        if known is fn:
-            return name, first
     for name in ("astype", "reshape", "transpose", "__getitem__", "copy"):
         if fn is getattr(np.ndarray, name):
             return "numpy." + name, first
@@ -142,7 +143,10 @@ class Report:
         source, parent = self._identity(left)
         target, _ = self._identity(result, number)
         file = frame.f_code.co_filename.replace("\\", "/").rsplit("/", 1)[-1]
-        file = "".join(c for c in file if c.isprintable())[:160]
+        if self.events and file == self.events[-1].file:
+            file = self.events[-1].file
+        elif not file.isprintable() or len(file) > 160:
+            file = "".join(c for c in file if c.isprintable())[:160]
         if parent and op == "transfer":
             previous = self.events[parent - 1]
             if previous.operation == "transfer" and b and previous.source.device == b.device:
