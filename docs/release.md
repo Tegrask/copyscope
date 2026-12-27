@@ -1,7 +1,16 @@
-# Release checklist for a future authorized release
+# Release checklist
 
 Stop at a reviewed candidate. Owner acceptance and explicit release approval
-are prerequisites for any publishing work. No publishing workflow is active.
+are prerequisites for any publishing work. Routine verification cannot publish.
+
+The manual publish-pypi.yml workflow is limited to the approved 0.1.0
+archives from verification run 52142885299. Only the repository owner can
+dispatch it on main with the exact confirmation string copyscope==0.1.0.
+The pypi environment is restricted to main. Only the upload job can request
+an OIDC token. The job checks both SHA-256 digests and the recorded build
+identity, and stops if the project name is occupied. No files are rebuilt.
+This first-upload workflow cannot publish a later version. If the artifact
+expires, stop and review the build and its evidence again.
 
 1. Recheck project ownership and name availability separately on TestPyPI and
    PyPI. A 404 is no reservation. Stop on a collision or uncertain identity.
