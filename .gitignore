@@ -230,3 +230,5 @@ __marimo__/
 acceptance-output/
 report.json
 /report.html
+/coverage.json
+/integration.xml
