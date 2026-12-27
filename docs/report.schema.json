@@ -1,0 +1,192 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "object": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string"
+        },
+        "framework": {
+          "type": "string"
+        },
+        "dtype": {
+          "type": "string"
+        },
+        "shape": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "strides": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer"
+          }
+        },
+        "offset": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "device": {
+          "type": "string"
+        },
+        "grad": {
+          "type": "boolean"
+        },
+        "readonly": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "ref",
+        "framework",
+        "dtype",
+        "shape",
+        "strides",
+        "offset",
+        "device",
+        "grad",
+        "readonly"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "copied_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "transfer_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "cast_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "gaps": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "status": {
+      "enum": [
+        "empty",
+        "observed",
+        "incomplete"
+      ]
+    },
+    "limits": {
+      "type": "string"
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "api": {
+            "type": "string"
+          },
+          "operation": {
+            "enum": [
+              "unknown",
+              "transfer",
+              "computation",
+              "copy",
+              "cast",
+              "view"
+            ]
+          },
+          "storage": {
+            "enum": [
+              "unknown",
+              "partial",
+              "separate",
+              "shared"
+            ]
+          },
+          "source": {
+            "$ref": "#/$defs/object"
+          },
+          "target": {
+            "$ref": "#/$defs/object"
+          },
+          "file": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "copied_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "cast": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "parent": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "advice": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "api",
+          "operation",
+          "storage",
+          "source",
+          "target",
+          "file",
+          "line",
+          "copied_bytes",
+          "cast",
+          "reason",
+          "parent",
+          "advice"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "copied_bytes",
+    "transfer_bytes",
+    "cast_bytes",
+    "gaps",
+    "status",
+    "limits",
+    "events"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "copyscope"
+version = "0.1.0"
+description = "Inspect storage sharing and logical conversion bytes in local Python pipelines"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26.4"]
+
+[project.optional-dependencies]
+pandas = ["pandas>=2.2"]
+arrow = ["pyarrow>=16"]
+torch = ["torch>=2.6"]
+test = ["pytest>=8", "pytest-cov>=7", "coverage>=7.10.6", "hypothesis", "jsonschema"]
+dev = ["ruff", "mypy", "build", "twine"]
+
+[project.scripts]
+copyscope = "copyscope.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["gpu: needs CUDA"]
+
+[tool.ruff]
+line-length = 96
+
+[tool.mypy]
+python_version = "3.11"
+check_untyped_defs = true
+ignore_missing_imports = true
+warn_unused_ignores = true
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "BLE"]
+
+[tool.setuptools.package-data]
+copyscope = ["report.html", "py.typed"]
+
+[tool.coverage.run]
+patch = ["subprocess"]

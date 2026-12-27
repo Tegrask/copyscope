@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>CopyScope · Conversion report</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#163234;background:#f4f6f4;font:15px/1.5 system-ui,sans-serif}
+main,header>div{max-width:1220px;margin:auto;padding:28px 4%}header{color:#eefaf6;background:#0c3535;border-top:5px solid #6be1b1}
+h1{font-size:16px;letter-spacing:.04em;margin:0}h1 span{font-weight:400;color:#afd1c9}
+h2{font-size:clamp(23px,4vw,36px);line-height:1.2;margin:24px 0 12px;font-variant-numeric:tabular-nums}
+p{margin:6px 0}#limits{font-size:13px;color:#c2dcd5}nav{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+label{font-size:13px;font-weight:600}select,input{font:inherit;font-weight:400;display:block;padding:9px;border:1px solid #9db5ae;border-radius:6px;background:white;color:inherit}
+article{background:white;border:1px solid #d5e0dc;border-radius:8px;margin:12px 0;padding:16px 20px;overflow-wrap:anywhere}
+article:target{outline:3px solid #168572}b{color:#14685d}strong{float:right;font-variant-numeric:tabular-nums}a{color:#005d91}
+code{font:14px/1.6 ui-monospace,monospace}small{color:#485f61}aside{margin-top:8px;border-left:3px solid #e5a84e;padding-left:12px}
+</style>
+<header><div><h1>CopyScope <span> / Conversion report</span></h1>
+<h2 id="total"></h2><p id="stats"></p><p id="limits"></p></div></header>
+<main><nav>
+<label>Find by file or API<input id="search" type="search"></label>
+<label>Operation<select id="op"><option value="">All operations</option></select></label>
+<label>Storage<select id="storage"><option value="">All relationships</option></select></label>
+<label>Order<select id="sort"><option>Execution</option><option>Largest first</option></select></label>
+<output id="count"></output></nav><section id="rows"></section></main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+const el=id=>document.getElementById(id), d=JSON.parse(el("data").textContent);
+el("total").textContent=d.status==="empty"?"No operations observed":d.copied_bytes+" logical destination bytes";
+el("stats").textContent=d.events.length+" events · "+d.cast_bytes+" cast bytes · "+d.transfer_bytes+" transfer bytes · "+d.gaps+" unknown";
+el("limits").textContent=d.limits;
+for(const [id,key] of [["op","operation"],["storage","storage"]]){
+  for(const name of new Set(d.events.map(e=>e[key]))) el(id).add(new Option(name,name));
+}
+function label(x){
+  return x.ref+" "+x.framework+" "+x.dtype+" ["+x.shape.join(", ")+"] @ "+x.device+
+    (x.readonly?" (read-only)":"")+(x.grad?" (autograd)":"");
+}
+function details(x){return x.ref+" strides "+(x.strides?.join(", ")??"?")+" / offset "+(x.offset??"?")+" B"}
+function render(){
+  const events=d.events.filter(e=>(!el("op").value||e.operation===el("op").value)&&
+    (!el("storage").value||el("storage").value===e.storage)&&
+    (e.file+" "+e.api).toLowerCase().includes(el("search").value.toLowerCase()));
+  if(el("sort").selectedIndex)events.sort((a,b)=>(b.copied_bytes??-1)-(a.copied_bytes??-1));
+  el("count").textContent=events.length+" of "+d.events.length;
+  const frag=document.createDocumentFragment();
+  for(const e of events){
+    const row=document.createElement("article");row.id="event"+e.id;
+    function add(tag,text){const node=document.createElement(tag);node.textContent=text;row.append(node);return node}
+    add("strong",(e.copied_bytes??"?")+" B");
+    add("b","#"+e.id+" · "+e.operation+" / "+e.storage+"   ");
+    add("code",e.file+":"+e.line+" · "+e.api);
+    add("p",label(e.source)+" → "+label(e.target));
+    add("small",details(e.source)+" → "+details(e.target));
+    add("p",e.reason);
+    if(e.parent){
+      const link=add("a","Source from #"+e.parent);link.href="#event"+e.parent;
+      link.onclick=()=>{for(const key of ["search","op","storage"])el(key).value="";render()};
+    }
+    if(e.advice)add("aside",e.advice);
+    frag.append(row);
+  }
+  el("rows").replaceChildren(frag);
+}
+document.querySelector("nav").oninput=render;render();
+</script></html>

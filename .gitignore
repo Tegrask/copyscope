@@ -221,3 +221,14 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local CopyScope verification
+.venv*/
+.lab/
+*.py[cod]
+.coverage*
+acceptance-output/
+report.json
+/report.html
+/coverage.json
+/integration.xml

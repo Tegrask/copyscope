@@ -1,0 +1,87 @@
+name: Verify CopyScope
+on:
+  push:
+    branches: [feature/copyscope-0.1.0]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  core:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, python: "3.11", numpy: "numpy==1.26.4"}
+          - {os: ubuntu-latest, python: "3.14", numpy: numpy}
+          - {os: windows-latest, python: "3.12", numpy: "numpy==1.26.4"}
+          - {os: windows-latest, python: "3.14", numpy: numpy}
+          - {os: macos-latest, python: "3.13", numpy: numpy}
+          - {os: macos-latest, python: "3.14", numpy: numpy}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install ".[test]" "${{ matrix.numpy }}"
+      - run: python -m pytest -q -rs
+      - run: python -m pytest -q examples/test_budget.py
+
+  integrations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install -e ".[pandas,arrow,test,dev]"
+      - run: python -c "import pandas, pyarrow, torch; print(pandas.__version__, pyarrow.__version__, torch.__version__)"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: python -m mypy src
+      - run: python -m pytest -q --cov=copyscope --cov-branch --cov-report=term-missing --cov-report=json:coverage.json --junitxml=integration.xml
+      - run: python scripts/check_coverage.py
+      - run: |
+          python examples/pandas_numpy.py
+          python examples/arrow_numpy.py
+          python examples/numpy_torch.py
+          python examples/pipeline.py
+
+  candidate:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: python scripts/acceptance.py
+      - run: python -m pip install build twine
+      - run: python -m build
+      - run: python scripts/check_dist.py
+      - run: python scripts/acceptance.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: copyscope-${{ github.sha }}
+          path: |
+            dist/
+            acceptance-output/*/Endtest.txt
+            acceptance-output/*/*.html
+            acceptance-output/*/*.json
+          if-no-files-found: error
+          retention-days: 14
