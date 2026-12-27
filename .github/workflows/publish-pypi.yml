@@ -1,0 +1,70 @@
+name: Publish CopyScope 0.1.0 to PyPI
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type copyscope==0.1.0 to publish the audited archives
+        type: string
+        required: true
+
+permissions: {}
+concurrency: pypi-copyscope-010
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'Tegrask/copyscope' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'Tegrask' &&
+      github.triggering_actor == 'Tegrask' &&
+      inputs.confirmation == 'copyscope==0.1.0'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      actions: read
+      id-token: write
+    steps:
+      - name: Fetch only the verified Windows candidate from PR 2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: copyscope-4394f7bc3470d5a9ba3dcc3431b781dc19154196
+          run-id: 52142885299
+          github-token: ${{ github.token }}
+          path: candidate
+      - name: Verify the two pinned digests and refuse an occupied project name
+        shell: python
+        run: |
+          import hashlib
+          import json
+          from pathlib import Path
+          from urllib.error import HTTPError
+          from urllib.request import urlopen
+
+          source = Path("candidate/dist")
+          manifest = json.loads((source / "evidence.json").read_text())
+          expected = {
+              "copyscope-0.1.0-py3-none-any.whl": "162d730e19010bc140c04f5a98ddd009fd3e24e82250cfcd9518a0d60f500dff",
+              "copyscope-0.1.0.tar.gz": "bda93f8454a42b7b9e7f05e7cae9c965d922999cb67c6436b4df67f2bed52ace",
+          }
+          if (manifest["commit"] != "4394f7bc3470d5a9ba3dcc3431b781dc19154196"
+                  or manifest["dirty"] is not False or manifest["version"] != "0.1.0"
+                  or manifest["sha256"] != expected):
+              raise SystemExit("Unexpected build identity")
+          dest = Path("dist")
+          dest.mkdir()
+          for name, digest in expected.items():
+              payload = (source / name).read_bytes()
+              if hashlib.sha256(payload).hexdigest() != digest:
+                  raise SystemExit(f"Digest mismatch for {name}")
+              (dest / name).write_bytes(payload)
+          try:
+              with urlopen("https://pypi.org/pypi/copyscope/json", timeout=15):
+                  raise SystemExit("Project name already occupied. Stop for owner review.")
+          except HTTPError as exc:
+              if exc.code != 404:
+                  raise
+      - name: Publish the verified archives only
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          # Avoid publishing private repository workflow details to a public transparency log.
+          attestations: false
