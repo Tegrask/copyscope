@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 — local candidate, unreleased
+## 0.1.0
 
 - Trace selected NumPy and NumPy-to-Torch calls in existing Python scripts.
 - Measure explicit pandas, Arrow and tensor conversions and compare live storage.
