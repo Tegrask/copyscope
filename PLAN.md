@@ -18,3 +18,13 @@ Work down this matrix. Commit bodies record completed checks.
 | Release rehearsal | read-only CI, archives, isolated installs, uninstall, acceptance with/without wheel | invalid checksum, fresh evidence, external platforms |
 
 Owner acceptance and publication are separate future decisions.
+
+## Implementation status
+
+The authenticated GitHub CLI located the existing private repository.
+The feature branch includes its original MIT license and baseline files.
+The package, adapters, reports, CLI, examples, browser check, coverage gate,
+benchmarks, artifact rehearsal and Windows acceptance are implemented.
+The CPU matrix has passed locally. Recheck the final commit, hosted jobs,
+GPU runtime and build hashes for handoff. Keep binary evidence outside Git.
+Owner acceptance and explicit release approval remain pending.

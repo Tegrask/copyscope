@@ -25,3 +25,46 @@
 
 - The owner performs the final acceptance test. Development ends at a tested local candidate and reviewable branch. Do not merge to the default branch, publish, tag, change visibility, create a release or enable uploading without a new explicit owner instruction for that step.
 - Keep routine CI read-only with respect to repository contents and package registries. No publishing credentials in tracked files, logs or chat. A changed artifact needs fresh verification. Keep the release version, build identity and evidence aligned.
+
+## Reproducible checks
+
+Create a project venv with `python -m venv .venv` and use its Python and
+console scripts for every command below. On PowerShell prepend the Scripts
+directory to this session's PATH with `$env:PATH="$PWD\.venv\Scripts;$env:PATH"`.
+On POSIX use `export PATH="$PWD/.venv/bin:$PATH"`.
+
+```sh
+python -m pip install -e ".[test,dev]"
+python -m pytest -q
+ruff check .
+ruff format --check .
+python -m mypy src
+```
+
+For a new CPU integration environment install pandas, pyarrow and a compatible
+Torch build. Keep pre-existing Torch installations untouched.
+
+```sh
+python -m pip install pandas pyarrow
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+python -m pytest -q --cov=copyscope --cov-branch --cov-report=term-missing --cov-report=json:coverage.json --junitxml=integration.xml
+python scripts/check_coverage.py
+python -m pytest -q examples/test_budget.py
+python scripts/benchmark.py
+```
+
+On a CUDA machine with a suitable Torch build use `python -m pytest -q -m gpu`.
+The browser check requires playwright and Edge on Windows, or Playwright
+Chromium elsewhere. Run `python scripts/browser_check.py`.
+
+Build from a clean checkout into an empty dist directory.
+
+```sh
+python -m build
+python -m twine check --strict dist/*
+python scripts/check_dist.py
+python scripts/acceptance.py
+```
+
+Use `py scripts/acceptance.py` for the owner's Windows check.
+See [artifact audit](docs/packaging.md) before relying on any evidence.
